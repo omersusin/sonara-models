@@ -1,0 +1,31 @@
+# Once a day: reads the contribution form's answers and adds them here (commands for Needle's
+# next training, lyric meanings for people without an AI). Needs the secret FORM_CSV_URL: in the
+# form's response sheet, File > Share > Publish to web > the responses sheet > CSV, and that link.
+name: Import contributions
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import the form's answers
+        env:
+          FORM_CSV_URL: ${{ secrets.FORM_CSV_URL }}
+        run: |
+          if [ -z "$FORM_CSV_URL" ]; then
+            echo "FORM_CSV_URL is not set: publish the response sheet as CSV and add the link as a repository secret."
+            exit 0
+          fi
+          curl -sSL --fail "$FORM_CSV_URL" -o /tmp/responses.csv
+          python3 tools/import_form.py /tmp/responses.csv
+      - name: Commit
+        run: |
+          git config user.name "sonara-bot"
+          git config user.email "sonara-bot@users.noreply.github.com"
+          git add commands meanings 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "Contributions from the form" && git push)
